@@ -36,16 +36,16 @@ npm start
 
 ## MCP client configuration (exact JSON)
 
-Register this server in any MCP client that supports stdio MCP servers using this JSON shape:
+Register this server in any MCP client that supports stdio MCP servers using this JSON shape. Replace the paths with your local absolute paths:
 
 ```json
 {
   "mcpServers": {
     "opencode-delegate": {
       "command": "node",
-      "args": ["/home/shruthikshetty14/code/opencode-delegate-mcp/src/index.js"],
+      "args": ["/absolute/path/to/opencode-delegate-mcp/src/index.js"],
       "env": {
-        "OPENCODE_ROOT_DIR": "/home/shruthikshetty14/code"
+        "OPENCODE_ROOT_DIR": "/absolute/path/to/your/code-root"
       }
     }
   }
