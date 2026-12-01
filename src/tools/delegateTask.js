@@ -10,7 +10,7 @@ import { getProjectSessionId, setProjectSessionId } from "../lib/sessions.js";
 async function runOpenCode({ projectPath, prompt, timeoutMs, maxOutputBytes, sessionId, fork }) {
   const args = ["run", "--format", "json"];
   if (sessionId) args.push("--session", sessionId);
-  if (fork) args.push("--fork");
+  if (fork && sessionId) args.push("--fork");
   args.push(prompt);
   return spawnProcess("opencode", args, {
     cwd: projectPath,
