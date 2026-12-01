@@ -1,15 +1,16 @@
 import { z } from "zod";
-import { err, ok } from "../lib/mcpResponse.js";
+import { err, ok, READ_ONLY_ANNOTATIONS } from "../lib/mcpResponse.js";
 import { ensureDir, resolveSafeProjectPath } from "../lib/paths.js";
 import { getProjectSessionId, listOpencodeSessions } from "../lib/sessions.js";
 
 export function registerListSessions(server, config) {
   server.tool(
     "list_sessions",
-    "List OpenCode sessions for a project folder (runs `opencode session list --format json` in project cwd).",
+    "List OpenCode sessions for a project in the configured workspace root directory (`opencode session list --format json`).",
     {
-      project_folder: z.string(),
+      project_folder: z.string().trim().min(1).describe("Single project folder name inside the configured workspace root directory"),
     },
+    READ_ONLY_ANNOTATIONS,
     async ({ project_folder }) => {
       try {
         await ensureDir(config.rootDir);

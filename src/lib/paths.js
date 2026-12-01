@@ -34,35 +34,36 @@ export function assertSimpleFolderName(folderName) {
   }
 }
 
+function assertInsideRoot(rootReal, candidateReal, label) {
+  const rel = path.relative(rootReal, candidateReal);
+  if (rel === "" || rel.startsWith("..") || path.isAbsolute(rel)) {
+    throw new Error(`${label} is outside the configured workspace root directory`);
+  }
+}
+
 export async function resolveSafeProjectPath(rootDir, folderName, { mustExist = false } = {}) {
   assertSimpleFolderName(folderName);
   await fs.mkdir(rootDir, { recursive: true });
   const rootReal = await fs.realpath(rootDir);
   const resolved = path.resolve(rootReal, folderName);
-  const rel = path.relative(rootReal, resolved);
-  if (rel === "" || rel.startsWith("..") || path.isAbsolute(rel)) {
-    throw new Error("Resolved path is outside ROOT_DIR");
-  }
+  assertInsideRoot(rootReal, resolved, "Resolved path");
 
-  if (mustExist) {
-    if (!(await pathExists(resolved))) {
-      throw new Error(`Project folder does not exist: ${folderName}`);
-    }
-    const stat = await fs.lstat(resolved);
-    if (stat.isSymbolicLink()) {
+  if (await pathExists(resolved)) {
+    const lstat = await fs.lstat(resolved);
+    if (lstat.isSymbolicLink()) {
       const linkReal = await fs.realpath(resolved);
-      const linkRel = path.relative(rootReal, linkReal);
-      if (linkRel.startsWith("..") || path.isAbsolute(linkRel)) {
-        throw new Error("Resolved path escapes ROOT_DIR via symlink");
-      }
+      assertInsideRoot(rootReal, linkReal, "Symlink target");
       const linkStat = await fs.stat(resolved);
-      if (!linkStat.isDirectory()) throw new Error(`Not a directory: ${folderName}`);
-    } else if (!stat.isDirectory()) {
+      if (!linkStat.isDirectory()) {
+        throw new Error(`Not a directory: ${folderName}`);
+      }
+    } else if (!lstat.isDirectory()) {
       throw new Error(`Not a directory: ${folderName}`);
     }
+  } else if (mustExist) {
+    throw new Error(`Project folder does not exist: ${folderName}`);
   }
 
-  // For existing path, verify realpath; for non-existing, verify nearest existing ancestor.
   let probe = resolved;
   while (!(await pathExists(probe))) {
     const parent = path.dirname(probe);
@@ -70,9 +71,8 @@ export async function resolveSafeProjectPath(rootDir, folderName, { mustExist = 
     probe = parent;
   }
   const probeReal = await fs.realpath(probe);
-  const probeRel = path.relative(rootReal, probeReal);
-  if (probeRel.startsWith("..") || path.isAbsolute(probeRel)) {
-    throw new Error("Resolved path escapes ROOT_DIR via symlink");
+  if (probe !== rootReal || probeReal !== rootReal) {
+    assertInsideRoot(rootReal, probeReal, "Resolved path");
   }
 
   return { rootReal, projectPath: resolved, projectRealPath: probeReal };

@@ -34,24 +34,31 @@ function createCappedBuffer(maxBytes) {
 
 export function spawnProcess(command, args, { cwd, env, timeoutMs, maxOutputBytes, input }) {
   return new Promise((resolve, reject) => {
-    const child = spawn(command, args, {
-      cwd,
-      env,
-      stdio: ["pipe", "pipe", "pipe"],
-    });
+    let child;
+    try {
+      child = spawn(command, args, {
+        cwd,
+        env,
+        stdio: ["pipe", "pipe", "pipe"],
+      });
+    } catch (err) {
+      reject(Object.assign(err, { command, args }));
+      return;
+    }
 
     const stdout = createCappedBuffer(maxOutputBytes);
     const stderr = createCappedBuffer(maxOutputBytes);
     let timedOut = false;
     let killTimer = null;
     let settled = false;
+    let timer;
 
     const clearTimers = () => {
       clearTimeout(timer);
       if (killTimer) clearTimeout(killTimer);
     };
 
-    const timer = setTimeout(() => {
+    timer = setTimeout(() => {
       timedOut = true;
       try {
         child.kill("SIGTERM");
@@ -74,7 +81,7 @@ export function spawnProcess(command, args, { cwd, env, timeoutMs, maxOutputByte
       if (settled) return;
       settled = true;
       clearTimers();
-      reject(err);
+      reject(Object.assign(err, { command, args }));
     });
 
     child.on("close", (code, signal) => {
@@ -92,6 +99,7 @@ export function spawnProcess(command, args, { cwd, env, timeoutMs, maxOutputByte
       });
     });
 
+    child.stdin.on("error", () => {});
     if (input !== undefined && input !== null) {
       child.stdin.write(String(input));
     }

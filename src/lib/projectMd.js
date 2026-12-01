@@ -2,13 +2,39 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { pathExists } from "./paths.js";
 
+const PROGRESS_SECTIONS = [
+  "## Current Status",
+  "## Completed Tasks",
+  "## In Progress",
+  "## Next Steps / Blockers",
+  "## Last Updated",
+];
+
 export async function ensureProjectMd(projectPath, projectFolder) {
   const projectMdPath = path.join(projectPath, "PROJECT.md");
   if (!(await pathExists(projectMdPath))) {
-    const initial = `# ${projectFolder}\n\n## Overview\n\nProject initialized for OpenCode delegation.\n\n## Status\n\n- Not started\n\n## Completed Steps\n\n- None\n\n## Remaining Work\n\n- Define tasks\n`;
+    const initial = `# ${projectFolder}\n\n## Overview\n\nProject initialized for OpenCode delegation.\n\n## Status\n\nSee PROGRESS.md for current status.\n\n## Architecture\n\nTo be documented.\n`;
     await fs.writeFile(projectMdPath, initial, "utf8");
   }
   return projectMdPath;
+}
+
+export async function ensureProgressMd(projectPath, projectFolder) {
+  const progressMdPath = path.join(projectPath, "PROGRESS.md");
+  if (!(await pathExists(progressMdPath))) {
+    const initial = [
+      `# ${projectFolder} Progress`,
+      "",
+      ...PROGRESS_SECTIONS.flatMap((section, index) => [
+        section,
+        "",
+        index === PROGRESS_SECTIONS.length - 1 ? new Date().toISOString() : "- None",
+        "",
+      ]),
+    ].join("\n");
+    await fs.writeFile(progressMdPath, initial, "utf8");
+  }
+  return progressMdPath;
 }
 
 export function buildDelegatePrompt({ projectFolder, projectPath, taskPlan }) {
@@ -19,8 +45,9 @@ export function buildDelegatePrompt({ projectFolder, projectPath, taskPlan }) {
     "Rules:",
     "1. Only read/modify files inside the current project folder.",
     "2. Execute the full task plan provided below.",
-    "3. Update PROJECT.md with completed steps, current architecture/status, and remaining work.",
-    "4. Output a concise final summary of what was accomplished.",
+    "3. Keep PROJECT.md focused on architecture and overview.",
+    "4. Update PROGRESS.md after completing each task with these sections: ## Current Status, ## Completed Tasks, ## In Progress, ## Next Steps / Blockers, ## Last Updated.",
+    "5. Output a concise final summary of what was accomplished.",
     "",
     "Task plan:",
     taskPlan,
@@ -45,10 +72,8 @@ export async function appendAuditBlock(projectMdPath, result, summary, meta = {}
   const stderrTail = (result.stderr || "").trim().split(/\r?\n/).slice(-20).join("\n");
   const stdoutTruncNote = result.stdoutTruncated ? " (truncated)" : "";
   const stderrTruncNote = result.stderrTruncated ? " (truncated)" : "";
-  const sessionLine = meta.sessionId ? `- Session ID: ${meta.sessionId}\n` : "";
-  const forkLine = meta.fork ? `- Forked: true\n` : "";
 
-  const entry = [
+  const entryLines = [
     `### Run ${timestamp}`,
     "",
     `- Timestamp: ${timestamp}`,
@@ -56,8 +81,8 @@ export async function appendAuditBlock(projectMdPath, result, summary, meta = {}
     `- Exit code: ${result.code ?? "null"}`,
     `- Signal: ${result.signal ?? "null"}`,
     `- Timed out: ${result.timedOut}`,
-    sessionLine.trimEnd(),
-    forkLine.trimEnd(),
+    meta.sessionId ? `- Session ID: ${meta.sessionId}` : null,
+    meta.fork ? "- Forked: true" : null,
     `- Stdout captured${stdoutTruncNote}: ${Buffer.byteLength(result.stdout || "", "utf8")} bytes`,
     `- Stderr captured${stderrTruncNote}: ${Buffer.byteLength(result.stderr || "", "utf8")} bytes`,
     "",
@@ -71,13 +96,11 @@ export async function appendAuditBlock(projectMdPath, result, summary, meta = {}
     stderrTail || "(empty)",
     "```",
     "",
-  ]
-    .filter((line, i, arr) => !(line === "" && arr[i - 1] === ""))
-    .join("\n");
+  ].filter((line) => line !== null && line !== undefined && line !== "");
 
+  const entry = entryLines.join("\n");
   if (/^##\s+Execution Audit/m.test(content)) {
-    const next = content.replace(/\s*$/, "") + "\n\n" + entry;
-    await fs.writeFile(projectMdPath, next, "utf8");
+    await fs.writeFile(projectMdPath, content.replace(/\s*$/, "") + "\n\n" + entry + "\n", "utf8");
     return;
   }
 

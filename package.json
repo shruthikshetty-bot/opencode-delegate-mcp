@@ -12,7 +12,7 @@
   "scripts": {
     "start": "node ./src/index.js",
     "test": "node --test",
-    "lint": "node --check src/index.js && node --check src/server.js && node --check src/config.js"
+    "lint": "find src test -type f -name '*.js' -print0 | xargs -0 -n1 node --check"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.0.0",

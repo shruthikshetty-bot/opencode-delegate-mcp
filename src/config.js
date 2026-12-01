@@ -1,7 +1,7 @@
 import os from "node:os";
 import path from "node:path";
 
-function parsePositiveInt(value, fallback, name) {
+export function parsePositiveInt(value, fallback, name) {
   if (value === undefined || value === null || value === "") return fallback;
   const n = Number(value);
   if (!Number.isFinite(n) || !Number.isInteger(n) || n <= 0) {

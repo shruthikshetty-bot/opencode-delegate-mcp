@@ -8,11 +8,13 @@ Node.js (ESM) MCP server that manages local project folders under a sandboxed ro
 - Sandboxed project access rooted at `OPENCODE_ROOT_DIR` (default: `~/code`)
 - Session-aware delegation: reuses/stores per-project OpenCode session IDs, supports `list_sessions`, `session_id`, `new_session`, and `fork`
 - Bounded subprocess output capture and robust timeout handling (SIGTERM -> SIGKILL escalation)
+- Separate `PROGRESS.md` workflow for concise status, with capped `PROJECT.md`/`PROGRESS.md` reads
 - Tools:
-  - `list_projects` - list subdirectories in root, with `PROJECT.md` presence and `updatedAt`
-  - `get_project_details` - read `PROJECT.md` and clean file listing (ignores `node_modules`, `.git`)
+  - `list_projects` - list/filter/paginate subdirectories, with `PROJECT.md` presence and `updatedAt`
+  - `get_project_details` - read capped `PROJECT.md` and clean file listing (ignores `node_modules`, `.git`)
+  - `get_project_progress` - read capped `PROGRESS.md`, active session and last updated metadata
   - `list_sessions` - list OpenCode sessions for a project (`opencode session list --format json`)
-  - `delegate_task` - create project/`PROJECT.md` if needed, run `opencode run --format json` in project dir, persist session, append execution audit, return summary/exit status
+  - `delegate_task` - create project/`PROJECT.md`/`PROGRESS.md` if needed, run `opencode run --format json` in project dir, persist session, append execution audit, return summary/exit status
 
 ## Requirements
 
@@ -68,14 +70,17 @@ If your client uses a different top-level key than `mcpServers`, keep the inner 
 
 ## Tool inputs (high level)
 
-- `list_projects`: no params
-- `get_project_details`: `{ project_folder: string }`
+- `list_projects`: `{ query?: string, limit?: number (1-100, default 20), offset?: number (default 0), sort_by?: "updated_desc" | "name_asc" }`
+- `get_project_details`: `{ project_folder: string, max_chars?: number (500-50000, default 12000) }`
+- `get_project_progress`: `{ project_folder: string, max_chars?: number (500-50000, default 8000) }`
 - `list_sessions`: `{ project_folder: string }`
 - `delegate_task`: `{ project_folder: string, task_plan: string, session_id?: string, new_session?: boolean, fork?: boolean }`
 
 ## Security notes
 
-- `resolveSafeProjectPath` enforces single-segment folder names (no `.`, `..`, separators, absolute paths) and verifies real paths stay inside `ROOT_DIR` (including symlink escape checks).
+- `resolveSafeProjectPath` enforces single-segment folder names (no `.`, `..`, separators, absolute paths) and verifies real paths stay inside the configured workspace root directory (including symlink escape checks).
+- `list_projects` skips hidden/ignored directories and symlinks resolving outside the workspace root.
 - `delegate_task` spawns `opencode` with `child_process.spawn` (no shell interpolation).
 - Output capture is capped (`OPENCODE_MAX_OUTPUT_BYTES`) to avoid unbounded memory usage.
+- Session-store writes are serialized with a per-path promise queue and unique temp files.
 - Server logs go to `stderr` only; `stdout` is reserved for MCP JSON-RPC.
